@@ -70,6 +70,16 @@ struct PlaylistDownloadViewModelTests {
         #expect(vm.filteredConsoleEntries.allSatisfy { $0.level == .warning })
     }
 
+    @Test func acceptsPlaylistURLWithoutScheme() {
+        let vm = PlaylistDownloadViewModel(downloadService: FakeService(), logger: NoOpLogger())
+        vm.pickDestination(URL(fileURLWithPath: "/tmp"))
+        vm.playlistURLText = "music.youtube.com/playlist?list=PL1"
+
+        vm.startDownload()
+
+        #expect(vm.consoleEntries.contains { $0.message.contains("Invalid URL") } == false)
+    }
+
     @Test func capsConsoleEntriesForPerformance() {
         let vm = PlaylistDownloadViewModel(downloadService: FakeService(), logger: NoOpLogger())
 

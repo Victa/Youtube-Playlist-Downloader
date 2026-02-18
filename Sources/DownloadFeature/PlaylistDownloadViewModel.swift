@@ -94,8 +94,7 @@ public final class PlaylistDownloadViewModel {
 
         guard
             let destinationFolder,
-            let playlistURL = URL(string: playlistURLText),
-            playlistURL.scheme?.hasPrefix("http") == true
+            let playlistURL = normalizedPlaylistURL(from: playlistURLText)
         else {
             appendConsole("Invalid URL or destination.", level: .error)
             return
@@ -204,5 +203,23 @@ public final class PlaylistDownloadViewModel {
         if consoleEntries.count > maxConsoleEntries {
             consoleEntries.removeFirst(consoleEntries.count - maxConsoleEntries)
         }
+    }
+
+    private func normalizedPlaylistURL(from text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        if
+            let directURL = URL(string: trimmed),
+            directURL.scheme?.hasPrefix("http") == true
+        {
+            return directURL
+        }
+
+        guard let httpsURL = URL(string: "https://\(trimmed)") else {
+            return nil
+        }
+
+        return httpsURL.scheme?.hasPrefix("http") == true ? httpsURL : nil
     }
 }
