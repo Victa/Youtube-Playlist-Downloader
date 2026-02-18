@@ -49,6 +49,7 @@ public final class PlaylistDownloadViewModel {
     private let destinationBookmarkStore: DestinationBookmarkStoring?
     private let maxConsoleEntries = 2_000
     private var downloadTask: Task<Void, Never>?
+    private var activeDownloadToken: UUID?
 
     public init(
         downloadService: any PlaylistDownloadServicing,
@@ -94,8 +95,7 @@ public final class PlaylistDownloadViewModel {
 
         guard
             let destinationFolder,
-            let playlistURL = URL(string: playlistURLText),
-            playlistURL.scheme?.hasPrefix("http") == true
+            let playlistURL = normalizedPlaylistURL(from: playlistURLText)
         else {
             appendConsole("Invalid URL or destination.", level: .error)
             return
@@ -106,6 +106,8 @@ public final class PlaylistDownloadViewModel {
         progressText = "Preparing..."
         progressValue = 0
         currentTrackText = "-"
+        let downloadToken = UUID()
+        activeDownloadToken = downloadToken
 
         let request = PlaylistDownloadRequest(playlistURL: playlistURL, destinationFolder: destinationFolder)
 
@@ -113,15 +115,33 @@ public final class PlaylistDownloadViewModel {
             do {
                 let stream = await downloadService.downloadPlaylist(request: request)
                 for try await event in stream {
+                    guard activeDownloadToken == downloadToken else {
+                        return
+                    }
                     handle(event)
                 }
             } catch {
+                guard activeDownloadToken == downloadToken else {
+                    return
+                }
+
+                if isCancellation(error) {
+                    resetDownloadUI()
+                    return
+                }
+
                 appendConsole("Error: \(error.localizedDescription)", level: .error)
+                appendKnownIssueHints(for: error.localizedDescription)
+            }
+
+            guard activeDownloadToken == downloadToken else {
+                return
             }
 
             isCancelling = false
             isDownloading = false
             downloadTask = nil
+            activeDownloadToken = nil
         }
     }
 
@@ -132,7 +152,11 @@ public final class PlaylistDownloadViewModel {
         progressText = "Cancelling..."
         appendConsole("Cancellation requested.", level: .warning)
 
+        activeDownloadToken = nil
         downloadTask?.cancel()
+        downloadTask = nil
+        resetDownloadUI()
+
         Task {
             await downloadService.cancelCurrentDownload()
         }
@@ -140,6 +164,14 @@ public final class PlaylistDownloadViewModel {
 
     public func clearConsole() {
         consoleEntries.removeAll()
+    }
+
+    private func resetDownloadUI() {
+        isDownloading = false
+        isCancelling = false
+        progressText = "Idle"
+        progressValue = 0
+        currentTrackText = "-"
     }
 
     private func restoreDestinationIfAvailable() {
@@ -204,5 +236,78 @@ public final class PlaylistDownloadViewModel {
         if consoleEntries.count > maxConsoleEntries {
             consoleEntries.removeFirst(consoleEntries.count - maxConsoleEntries)
         }
+    }
+
+    private func appendKnownIssueHints(for message: String) {
+        let lowered = message.lowercased()
+
+        if lowered.contains("ffmpeg not found") {
+            appendConsole("Hint: install ffmpeg with `brew install ffmpeg`, then reopen the app.", level: .warning)
+        }
+
+        if lowered.contains("http error 403") {
+            appendConsole("Hint: YouTube returned 403. Update yt-dlp (`brew upgrade yt-dlp`) and retry.", level: .warning)
+            appendConsole("Hint: If 403 persists for YouTube Music, try a playlist URL from https://www.youtube.com/playlist?list=... .", level: .warning)
+        }
+    }
+
+    private func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError {
+            return true
+        }
+
+        if let downloadError = error as? PlaylistDownloadError, downloadError == .cancelled {
+            return true
+        }
+
+        return false
+    }
+
+    private func normalizedPlaylistURL(from text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        if
+            let directURL = URL(string: trimmed),
+            directURL.scheme?.hasPrefix("http") == true
+        {
+            return canonicalPlaylistURL(from: directURL)
+        }
+
+        guard let httpsURL = URL(string: "https://\(trimmed)") else {
+            return nil
+        }
+
+        guard httpsURL.scheme?.hasPrefix("http") == true else {
+            return nil
+        }
+
+        return canonicalPlaylistURL(from: httpsURL)
+    }
+
+    private func canonicalPlaylistURL(from url: URL) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return url
+        }
+
+        let host = components.host?.lowercased() ?? ""
+        let isMusicHost = host == "music.youtube.com" || host == "www.music.youtube.com"
+        guard isMusicHost else {
+            return url
+        }
+
+        guard
+            let list = components.queryItems?.first(where: { $0.name == "list" })?.value,
+            !list.isEmpty
+        else {
+            return url
+        }
+
+        components.scheme = "https"
+        components.host = "www.youtube.com"
+        components.path = "/playlist"
+        components.queryItems = [URLQueryItem(name: "list", value: list)]
+
+        return components.url ?? url
     }
 }

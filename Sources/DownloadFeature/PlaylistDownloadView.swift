@@ -41,6 +41,7 @@ public struct PlaylistDownloadView: View {
                 Button("Download") {
                     viewModel.startDownload()
                 }
+                .buttonStyle(.borderedProminent)
                 .disabled(!viewModel.canStartDownload)
 
                 Button(viewModel.isCancelling ? "Cancelling..." : "Cancel") {

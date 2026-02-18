@@ -31,7 +31,11 @@ public actor YTDLPDownloadService: PlaylistDownloadServicing {
                 do {
                     try validate(request: request)
 
-                    let args = commandBuilder.makeArguments(for: request, retries: options.retries)
+                    let args = commandBuilder.makeArguments(
+                        for: request,
+                        retries: options.retries,
+                        ffmpegLocation: options.ffmpegLocation
+                    )
                     let (processID, stream) = try await processRunner.start(
                         executablePath: options.executablePath,
                         arguments: args,
