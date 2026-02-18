@@ -4,7 +4,7 @@ import Testing
 import YTDLPKit
 
 struct YTDLPCommandBuilderTests {
-    @Test func commandContainsMetadataFlags() {
+    @Test func commandContainsMetadataAndResilienceFlags() {
         let builder = YTDLPCommandBuilder()
         let request = PlaylistDownloadRequest(
             playlistURL: URL(string: "https://music.youtube.com/playlist?list=PL1")!,
@@ -15,6 +15,11 @@ struct YTDLPCommandBuilderTests {
 
         #expect(args.contains("--add-metadata"))
         #expect(args.contains("--embed-thumbnail"))
-        #expect(args.contains("--parse-metadata"))
+        #expect(args.contains("--write-thumbnail"))
+        #expect(args.contains("--convert-thumbnails"))
+        #expect(args.contains("--extractor-retries"))
+        #expect(args.contains("--fragment-retries"))
+        #expect(args.contains("playlist_title:%(album)s"))
+        #expect(args.contains("playlist_index:%(track_number)s"))
     }
 }
