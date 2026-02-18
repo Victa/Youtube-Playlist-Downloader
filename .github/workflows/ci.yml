@@ -5,20 +5,38 @@ on:
     branches: [ main, "codex/**" ]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build-and-test:
+  verify:
     runs-on: macos-15
+    env:
+      CI: true
     steps:
       - uses: actions/checkout@v4
+
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app
-      - name: Build
+
+      - name: Build (Debug)
         run: swift build
-      - name: Test
-        run: swift test
-      - name: Lint
-        run: |
-          if command -v swiftlint >/dev/null 2>&1; then swiftlint --strict; else echo "swiftlint not installed on runner"; fi
-      - name: Format lint
-        run: |
-          if command -v swiftformat >/dev/null 2>&1; then swiftformat --lint Sources Tests; else echo "swiftformat not installed on runner"; fi
+
+      - name: Build (Release)
+        run: swift build -c release
+
+      - name: Test + Lint + Format
+        run: ./scripts/pre-commit-checks.sh
+
+      - name: Build release artifact
+        run: ./scripts/release/build-release.sh
+
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ytpd-dist
+          path: dist/*.zip

@@ -10,7 +10,7 @@ Swift macOS app foundation for downloading YouTube Music playlists using `yt-dlp
 ## Build and test
 ```bash
 swift build
-swift test
+swift test --parallel
 ```
 
 ## Quality checks
@@ -18,7 +18,10 @@ swift test
 ./scripts/pre-commit-checks.sh
 ```
 
+## Release
+See `/Users/vcoulon2/Projects/YoutubePlaylistDownloader/Docs/Release.md` for build/export/notarization flow.
+
 ## Current architecture
 See:
-- `Docs/Architecture.md`
-- `Docs/Roadmap.md`
+- `/Users/vcoulon2/Projects/YoutubePlaylistDownloader/Docs/Architecture.md`
+- `/Users/vcoulon2/Projects/YoutubePlaylistDownloader/Docs/Roadmap.md`
