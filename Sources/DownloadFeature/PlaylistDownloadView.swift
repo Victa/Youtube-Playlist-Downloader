@@ -23,29 +23,63 @@ public struct PlaylistDownloadView: View {
                 Button("Choose Folder") {
                     chooseFolder()
                 }
+                .disabled(viewModel.isDownloading)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Status: \(viewModel.progressText)")
+                    Spacer()
+                    Text("Current: \(viewModel.currentTrackText)")
+                        .lineLimit(1)
+                }
+
+                ProgressView(value: viewModel.progressValue, total: 100)
             }
 
             HStack {
                 Button("Download") {
                     viewModel.startDownload()
                 }
-                .disabled(viewModel.isDownloading)
+                .disabled(!viewModel.canStartDownload)
 
-                Button("Cancel") {
+                Button(viewModel.isCancelling ? "Cancelling..." : "Cancel") {
                     viewModel.cancelDownload()
                 }
-                .disabled(!viewModel.isDownloading)
+                .disabled(!viewModel.isDownloading || viewModel.isCancelling)
 
                 Spacer()
-                Text(viewModel.progressText)
             }
 
-            TextEditor(text: $viewModel.consoleText)
-                .font(.system(.body, design: .monospaced))
-                .frame(minHeight: 260)
+            HStack {
+                Picker("Filter", selection: $viewModel.selectedFilter) {
+                    ForEach(ConsoleFilter.allCases, id: \.self) { filter in
+                        Text(filter.rawValue).tag(filter)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Toggle("Auto-scroll", isOn: $viewModel.autoScrollEnabled)
+                    .toggleStyle(.switch)
+                    .frame(width: 140)
+
+                Button("Clear") {
+                    viewModel.clearConsole()
+                }
+            }
+
+            ConsoleListView(
+                entries: viewModel.filteredConsoleEntries,
+                autoScrollEnabled: viewModel.autoScrollEnabled
+            )
+            .frame(minHeight: 280)
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(Color.gray.opacity(0.25), lineWidth: 1)
+            }
         }
         .padding(16)
-        .frame(minWidth: 820, minHeight: 520)
+        .frame(minWidth: 900, minHeight: 600)
     }
 
     private func chooseFolder() {
@@ -57,6 +91,57 @@ public struct PlaylistDownloadView: View {
 
         if panel.runModal() == .OK, let url = panel.url {
             viewModel.pickDestination(url)
+        }
+    }
+}
+
+private struct ConsoleListView: View {
+    let entries: [ConsoleEntry]
+    let autoScrollEnabled: Bool
+
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        return formatter
+    }()
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(entries) { entry in
+                        HStack(alignment: .top, spacing: 8) {
+                            Text(Self.timeFormatter.string(from: entry.timestamp))
+                                .foregroundStyle(.secondary)
+                            Text("[\(entry.level.rawValue.uppercased())]")
+                                .foregroundStyle(color(for: entry.level))
+                            Text(entry.message)
+                                .textSelection(.enabled)
+                            Spacer(minLength: 0)
+                        }
+                        .font(.system(size: 12, weight: .regular, design: .monospaced))
+                        .id(entry.id)
+                    }
+                }
+                .padding(8)
+            }
+            .onChange(of: entries.count) {
+                guard autoScrollEnabled, let last = entries.last else { return }
+                withAnimation(.easeOut(duration: 0.15)) {
+                    proxy.scrollTo(last.id, anchor: .bottom)
+                }
+            }
+        }
+    }
+
+    private func color(for level: ConsoleEntry.Level) -> Color {
+        switch level {
+        case .info:
+            return .blue
+        case .warning:
+            return .orange
+        case .error:
+            return .red
         }
     }
 }

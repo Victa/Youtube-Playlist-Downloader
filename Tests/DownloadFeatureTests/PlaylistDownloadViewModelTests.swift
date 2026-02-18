@@ -12,6 +12,8 @@ private actor FakeService: PlaylistDownloadServicing {
     func downloadPlaylist(request: PlaylistDownloadRequest) async -> AsyncThrowingStream<PlaylistDownloadEvent, Error> {
         AsyncThrowingStream { continuation in
             continuation.yield(.progress(.preparing))
+            continuation.yield(.trackStarted(.init(title: "Track 1", artist: nil, album: nil, trackNumber: 1)))
+            continuation.yield(.retrying(attempt: 2, reason: "HTTP 429"))
             continuation.yield(.progress(.completed))
             continuation.finish()
         }
@@ -20,14 +22,51 @@ private actor FakeService: PlaylistDownloadServicing {
     func cancelCurrentDownload() async {}
 }
 
+private final class InMemoryBookmarkStore: DestinationBookmarkStoring, @unchecked Sendable {
+    var saved: URL?
+
+    func saveDestination(_ url: URL) throws {
+        saved = url
+    }
+
+    func loadDestination() -> URL? {
+        saved
+    }
+}
+
 @MainActor
 struct PlaylistDownloadViewModelTests {
-    @Test func invalidInputShowsConsoleMessage() {
+    @Test func invalidInputCreatesErrorEntry() {
         let vm = PlaylistDownloadViewModel(downloadService: FakeService(), logger: NoOpLogger())
         vm.playlistURLText = "bad-url"
 
         vm.startDownload()
 
-        #expect(vm.consoleText.contains("Invalid URL"))
+        #expect(vm.consoleEntries.last?.level == .error)
+        #expect(vm.consoleEntries.last?.message.contains("Invalid URL") == true)
+    }
+
+    @Test func destinationIsRestoredFromBookmarkStore() {
+        let store = InMemoryBookmarkStore()
+        store.saved = URL(fileURLWithPath: "/tmp")
+
+        let vm = PlaylistDownloadViewModel(
+            downloadService: FakeService(),
+            logger: NoOpLogger(),
+            destinationBookmarkStore: store
+        )
+
+        #expect(vm.destinationFolder?.path == "/tmp")
+    }
+
+    @Test func filtersConsoleEntriesBySeverity() {
+        let vm = PlaylistDownloadViewModel(downloadService: FakeService(), logger: NoOpLogger())
+        vm.pickDestination(URL(fileURLWithPath: "/tmp"))
+        vm.playlistURLText = "https://music.youtube.com/playlist?list=PL1"
+
+        vm.startDownload()
+
+        vm.selectedFilter = .warning
+        #expect(vm.filteredConsoleEntries.allSatisfy { $0.level == .warning })
     }
 }

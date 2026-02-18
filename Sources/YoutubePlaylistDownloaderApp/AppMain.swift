@@ -1,8 +1,8 @@
 import AppCore
 import DownloadFeature
+import ProcessRunner
 import SwiftUI
 import YTDLPKit
-import ProcessRunner
 
 @main
 struct YoutubePlaylistDownloaderAppMain: App {
@@ -13,7 +13,13 @@ struct YoutubePlaylistDownloaderAppMain: App {
         let logger = StoreLogger(store: logStore)
         let processRunner = ProcessRunner(logger: logger)
         let service = YTDLPDownloadService(options: .init(), processRunner: processRunner, logger: logger)
-        self.container = AppContainer(logger: logger, downloadService: service)
+        let bookmarkStore = UserDefaultsDestinationBookmarkStore()
+
+        self.container = AppContainer(
+            logger: logger,
+            downloadService: service,
+            destinationBookmarkStore: bookmarkStore
+        )
     }
 
     var body: some Scene {
@@ -21,7 +27,8 @@ struct YoutubePlaylistDownloaderAppMain: App {
             PlaylistDownloadView(
                 viewModel: PlaylistDownloadViewModel(
                     downloadService: container.downloadService,
-                    logger: container.logger
+                    logger: container.logger,
+                    destinationBookmarkStore: container.destinationBookmarkStore
                 )
             )
         }
