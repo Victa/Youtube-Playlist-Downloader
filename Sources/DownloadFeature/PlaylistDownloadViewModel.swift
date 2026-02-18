@@ -47,6 +47,7 @@ public final class PlaylistDownloadViewModel {
     private let downloadService: any PlaylistDownloadServicing
     private let logger: Logger
     private let destinationBookmarkStore: DestinationBookmarkStoring?
+    private let maxConsoleEntries = 2_000
     private var downloadTask: Task<Void, Never>?
 
     public init(
@@ -200,5 +201,8 @@ public final class PlaylistDownloadViewModel {
     private func appendConsole(_ message: String, level: ConsoleEntry.Level) {
         let entry = ConsoleEntry(level: level, message: message)
         consoleEntries.append(entry)
+        if consoleEntries.count > maxConsoleEntries {
+            consoleEntries.removeFirst(consoleEntries.count - maxConsoleEntries)
+        }
     }
 }

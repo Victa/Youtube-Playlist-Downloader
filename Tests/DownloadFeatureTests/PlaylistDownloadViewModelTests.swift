@@ -69,4 +69,14 @@ struct PlaylistDownloadViewModelTests {
         vm.selectedFilter = .warning
         #expect(vm.filteredConsoleEntries.allSatisfy { $0.level == .warning })
     }
+
+    @Test func capsConsoleEntriesForPerformance() {
+        let vm = PlaylistDownloadViewModel(downloadService: FakeService(), logger: NoOpLogger())
+
+        for _ in 0 ..< 2_100 {
+            vm.startDownload()
+        }
+
+        #expect(vm.consoleEntries.count == 2_000)
+    }
 }
