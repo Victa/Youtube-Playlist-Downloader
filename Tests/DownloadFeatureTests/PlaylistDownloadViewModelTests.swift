@@ -39,6 +39,23 @@ private actor CapturingService: PlaylistDownloadServicing {
     }
 }
 
+private actor HangingService: PlaylistDownloadServicing {
+    private var continuation: AsyncThrowingStream<PlaylistDownloadEvent, Error>.Continuation?
+
+    func downloadPlaylist(request: PlaylistDownloadRequest) async -> AsyncThrowingStream<PlaylistDownloadEvent, Error> {
+        AsyncThrowingStream { continuation in
+            self.continuation = continuation
+            continuation.yield(.progress(.track(index: 1, total: 10)))
+            continuation.yield(.trackStarted(.init(title: "Track 1", artist: nil, album: nil, trackNumber: 1)))
+        }
+    }
+
+    func cancelCurrentDownload() async {
+        continuation?.finish(throwing: PlaylistDownloadError.cancelled)
+        continuation = nil
+    }
+}
+
 private final class InMemoryBookmarkStore: DestinationBookmarkStoring, @unchecked Sendable {
     var saved: URL?
 
@@ -118,5 +135,27 @@ struct PlaylistDownloadViewModelTests {
         }
 
         #expect(vm.consoleEntries.count == 2_000)
+    }
+
+    @Test func cancelResetsUIAndKeepsConsole() async {
+        let vm = PlaylistDownloadViewModel(downloadService: HangingService(), logger: NoOpLogger())
+        vm.pickDestination(URL(fileURLWithPath: "/tmp"))
+        vm.playlistURLText = "https://music.youtube.com/playlist?list=PL1"
+
+        vm.startDownload()
+        try? await Task.sleep(for: .milliseconds(20))
+
+        #expect(vm.isDownloading == true)
+        #expect(vm.consoleEntries.isEmpty == false)
+
+        vm.cancelDownload()
+        try? await Task.sleep(for: .milliseconds(20))
+
+        #expect(vm.isDownloading == false)
+        #expect(vm.isCancelling == false)
+        #expect(vm.progressText == "Idle")
+        #expect(vm.progressValue == 0)
+        #expect(vm.currentTrackText == "-")
+        #expect(vm.consoleEntries.isEmpty == false)
     }
 }
