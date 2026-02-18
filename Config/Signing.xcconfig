@@ -1,0 +1,4 @@
+// Signing defaults for upcoming Xcode project wiring.
+CODE_SIGN_STYLE = Automatic
+DEVELOPMENT_TEAM =
+ENABLE_HARDENED_RUNTIME = YES

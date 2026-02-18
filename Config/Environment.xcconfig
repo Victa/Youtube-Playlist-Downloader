@@ -1,0 +1,3 @@
+// Base environment values for future Xcode app target setup.
+YT_DLP_PATH = /opt/homebrew/bin/yt-dlp
+APP_ENV = production
