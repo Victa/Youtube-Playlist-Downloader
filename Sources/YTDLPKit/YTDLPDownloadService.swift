@@ -29,6 +29,8 @@ public actor YTDLPDownloadService: PlaylistDownloadServicing {
         AsyncThrowingStream { continuation in
             Task {
                 do {
+                    try validate(request: request)
+
                     let args = commandBuilder.makeArguments(for: request, retries: options.retries)
                     let (processID, stream) = try await processRunner.start(
                         executablePath: options.executablePath,
@@ -41,7 +43,10 @@ public actor YTDLPDownloadService: PlaylistDownloadServicing {
                     continuation.yield(.progress(.preparing))
 
                     var stderrBuffer: [String] = []
+
                     for try await event in stream {
+                        try Task.checkCancellation()
+
                         if case let .stderr(line) = event {
                             stderrBuffer.append(line)
                         }
@@ -65,9 +70,12 @@ public actor YTDLPDownloadService: PlaylistDownloadServicing {
 
                     continuation.finish()
                     self.currentProcessID = nil
+                } catch is CancellationError {
+                    await cancelCurrentDownload()
+                    continuation.finish(throwing: PlaylistDownloadError.cancelled)
                 } catch {
                     logger.log(.init(level: .error, message: error.localizedDescription))
-                    continuation.finish(throwing: error)
+                    continuation.finish(throwing: normalize(error: error))
                     self.currentProcessID = nil
                 }
             }
@@ -79,5 +87,29 @@ public actor YTDLPDownloadService: PlaylistDownloadServicing {
         await processRunner.terminate(id: processID)
         currentProcessID = nil
         logger.log(.init(level: .warning, message: "Download cancellation requested."))
+    }
+
+    private func validate(request: PlaylistDownloadRequest) throws {
+        guard FileManager.default.isExecutableFile(atPath: options.executablePath) else {
+            throw PlaylistDownloadError.executableNotFound(path: options.executablePath)
+        }
+
+        var isDirectory: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: request.destinationFolder.path, isDirectory: &isDirectory)
+        guard exists, isDirectory.boolValue else {
+            throw PlaylistDownloadError.invalidDestination(path: request.destinationFolder.path)
+        }
+    }
+
+    private func normalize(error: Error) -> Error {
+        if let downloadError = error as? PlaylistDownloadError {
+            return downloadError
+        }
+
+        if let cocoa = error as? CocoaError, cocoa.code == .fileNoSuchFile {
+            return PlaylistDownloadError.executableNotFound(path: options.executablePath)
+        }
+
+        return error
     }
 }

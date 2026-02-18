@@ -36,12 +36,14 @@ public enum PlaylistDownloadEvent: Sendable, Equatable {
     case progress(DownloadProgress)
     case trackStarted(TrackMetadata)
     case trackFinished(TrackMetadata)
+    case retrying(attempt: Int?, reason: String?)
     case failedTrack(title: String?, error: String)
 }
 
 public enum PlaylistDownloadError: LocalizedError, Sendable, Equatable {
     case invalidURL
     case missingDestination
+    case invalidDestination(path: String)
     case executableNotFound(path: String)
     case processFailed(code: Int32, stderr: String)
     case cancelled
@@ -52,6 +54,8 @@ public enum PlaylistDownloadError: LocalizedError, Sendable, Equatable {
             return "The playlist URL is invalid."
         case .missingDestination:
             return "Choose a destination folder before starting download."
+        case let .invalidDestination(path):
+            return "Invalid destination folder: \(path)"
         case let .executableNotFound(path):
             return "yt-dlp executable not found at path: \(path)"
         case let .processFailed(code, stderr):

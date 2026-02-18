@@ -64,11 +64,14 @@ public actor ProcessRunner: ProcessRunning {
                 }
             }
 
-            process.terminationHandler = { proc in
+            process.terminationHandler = { [weak self] proc in
                 stdoutPipe.fileHandleForReading.readabilityHandler = nil
                 stderrPipe.fileHandleForReading.readabilityHandler = nil
                 continuation.yield(.terminated(proc.terminationStatus))
                 continuation.finish()
+                Task {
+                    await self?.removeProcess(id)
+                }
             }
 
             continuation.onTermination = { [weak process] _ in
@@ -95,6 +98,10 @@ public actor ProcessRunner: ProcessRunning {
             process.terminate()
             logger.log(.init(level: .warning, message: "Terminated process: \(id)"))
         }
+        processes[id] = nil
+    }
+
+    private func removeProcess(_ id: UUID) {
         processes[id] = nil
     }
 }

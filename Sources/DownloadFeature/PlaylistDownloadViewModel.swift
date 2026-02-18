@@ -87,6 +87,12 @@ public final class PlaylistDownloadViewModel {
             appendConsole("Started: \(track.title)")
         case let .trackFinished(track):
             appendConsole("Finished: \(track.title)")
+        case let .retrying(attempt, reason):
+            if let attempt {
+                appendConsole("Retry \(attempt): \(reason ?? "")")
+            } else {
+                appendConsole("Retrying: \(reason ?? "")")
+            }
         case let .failedTrack(title, error):
             appendConsole("Failed: \(title ?? "Unknown") - \(error)")
         }
