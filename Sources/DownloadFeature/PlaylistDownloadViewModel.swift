@@ -116,6 +116,7 @@ public final class PlaylistDownloadViewModel {
                 }
             } catch {
                 appendConsole("Error: \(error.localizedDescription)", level: .error)
+                appendKnownIssueHints(for: error.localizedDescription)
             }
 
             isCancelling = false
@@ -205,6 +206,19 @@ public final class PlaylistDownloadViewModel {
         }
     }
 
+    private func appendKnownIssueHints(for message: String) {
+        let lowered = message.lowercased()
+
+        if lowered.contains("ffmpeg not found") {
+            appendConsole("Hint: install ffmpeg with `brew install ffmpeg`, then reopen the app.", level: .warning)
+        }
+
+        if lowered.contains("http error 403") {
+            appendConsole("Hint: YouTube returned 403. Update yt-dlp (`brew upgrade yt-dlp`) and retry.", level: .warning)
+            appendConsole("Hint: If 403 persists for YouTube Music, try a playlist URL from https://www.youtube.com/playlist?list=... .", level: .warning)
+        }
+    }
+
     private func normalizedPlaylistURL(from text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -213,13 +227,43 @@ public final class PlaylistDownloadViewModel {
             let directURL = URL(string: trimmed),
             directURL.scheme?.hasPrefix("http") == true
         {
-            return directURL
+            return canonicalPlaylistURL(from: directURL)
         }
 
         guard let httpsURL = URL(string: "https://\(trimmed)") else {
             return nil
         }
 
-        return httpsURL.scheme?.hasPrefix("http") == true ? httpsURL : nil
+        guard httpsURL.scheme?.hasPrefix("http") == true else {
+            return nil
+        }
+
+        return canonicalPlaylistURL(from: httpsURL)
+    }
+
+    private func canonicalPlaylistURL(from url: URL) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return url
+        }
+
+        let host = components.host?.lowercased() ?? ""
+        let isMusicHost = host == "music.youtube.com" || host == "www.music.youtube.com"
+        guard isMusicHost else {
+            return url
+        }
+
+        guard
+            let list = components.queryItems?.first(where: { $0.name == "list" })?.value,
+            !list.isEmpty
+        else {
+            return url
+        }
+
+        components.scheme = "https"
+        components.host = "www.youtube.com"
+        components.path = "/playlist"
+        components.queryItems = [URLQueryItem(name: "list", value: list)]
+
+        return components.url ?? url
     }
 }

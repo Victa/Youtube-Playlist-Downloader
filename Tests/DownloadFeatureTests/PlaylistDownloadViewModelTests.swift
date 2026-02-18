@@ -22,6 +22,23 @@ private actor FakeService: PlaylistDownloadServicing {
     func cancelCurrentDownload() async {}
 }
 
+private actor CapturingService: PlaylistDownloadServicing {
+    private(set) var lastRequest: PlaylistDownloadRequest?
+
+    func downloadPlaylist(request: PlaylistDownloadRequest) async -> AsyncThrowingStream<PlaylistDownloadEvent, Error> {
+        lastRequest = request
+        return AsyncThrowingStream { continuation in
+            continuation.finish()
+        }
+    }
+
+    func cancelCurrentDownload() async {}
+
+    func capturedRequest() -> PlaylistDownloadRequest? {
+        lastRequest
+    }
+}
+
 private final class InMemoryBookmarkStore: DestinationBookmarkStoring, @unchecked Sendable {
     var saved: URL?
 
@@ -78,6 +95,19 @@ struct PlaylistDownloadViewModelTests {
         vm.startDownload()
 
         #expect(vm.consoleEntries.contains { $0.message.contains("Invalid URL") } == false)
+    }
+
+    @Test func canonicalizesMusicPlaylistURLToMainYoutubePlaylist() async {
+        let service = CapturingService()
+        let vm = PlaylistDownloadViewModel(downloadService: service, logger: NoOpLogger())
+        vm.pickDestination(URL(fileURLWithPath: "/tmp"))
+        vm.playlistURLText = "music.youtube.com/playlist?list=PL123"
+
+        vm.startDownload()
+        try? await Task.sleep(for: .milliseconds(20))
+
+        let request = await service.capturedRequest()
+        #expect(request?.playlistURL.absoluteString == "https://www.youtube.com/playlist?list=PL123")
     }
 
     @Test func capsConsoleEntriesForPerformance() {

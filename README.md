@@ -6,6 +6,7 @@ Swift macOS app foundation for downloading YouTube Music playlists using `yt-dlp
 - macOS 14+
 - Swift 6.2+
 - `yt-dlp` installed (default path: `/opt/homebrew/bin/yt-dlp`)
+- `ffmpeg` installed (`brew install ffmpeg`)
 
 ## Build and test
 ```bash

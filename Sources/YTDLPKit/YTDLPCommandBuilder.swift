@@ -4,12 +4,17 @@ import PlaylistDomain
 public struct YTDLPCommandBuilder {
     public init() {}
 
-    public func makeArguments(for request: PlaylistDownloadRequest, retries: Int) -> [String] {
-        [
+    public func makeArguments(
+        for request: PlaylistDownloadRequest,
+        retries: Int,
+        ffmpegLocation: String? = nil
+    ) -> [String] {
+        var arguments = [
             "--yes-playlist",
             "--newline",
             "--progress",
             "--ignore-errors",
+            "--format", "bestaudio[protocol!=m3u8][protocol!=m3u8_native]/bestaudio*/bestaudio/best",
             "--extract-audio",
             "--audio-format", "mp3",
             "--audio-quality", "0",
@@ -28,5 +33,11 @@ public struct YTDLPCommandBuilder {
             "--extractor-retries", "\(retries)",
             request.playlistURL.absoluteString,
         ]
+
+        if let ffmpegLocation, !ffmpegLocation.isEmpty {
+            arguments.insert(contentsOf: ["--ffmpeg-location", ffmpegLocation], at: 0)
+        }
+
+        return arguments
     }
 }
